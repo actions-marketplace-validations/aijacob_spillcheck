@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clean, scan } from '../src/index.js';
 import { docx, pack, pdf, sample } from './helpers.js';
+import { parseXml, serialize } from '../src/xml.js';
 
 const bin = fileURLToPath(new URL('../bin/spillcheck.js', import.meta.url));
 const run = (args, cwd, gh = '') => spawnSync(process.execPath, [bin, ...args], { cwd, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: gh } });
@@ -53,4 +54,13 @@ test('broken and circular shortcuts do not stop a folder', { skip: process.platf
   writeFileSync(join(d, 'quote.xlsx'), sample('quote-harbour-cafe.xlsx'));
   const r = run(['.'], d);
   assert.equal(r.status, 1); assert.match(r.stdout, /1 file checked/);
+});
+test('a small file that is broken at the end cannot keep it busy', () => {
+  // unclosed tags and comments after the last ">" used to take hours
+  for (const junk of ['<', '<!--', '<a ', '<a b="', '<![CDATA[', '<?x ', '</a ']) {
+    const src = `<a><b c="1">Total 5</b></a>${junk.repeat(Math.ceil(300_000 / junk.length))}`, t = Date.now(), root = parseXml(src);
+    assert.ok(Date.now() - t < 10_000, junk);
+    assert.equal(root.children[0].children[0].children[0].text, 'Total 5');
+    assert.equal(serialize(root), src, junk);
+  }
 });
