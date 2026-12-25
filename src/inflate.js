@@ -11,7 +11,7 @@ export class TooBig extends Error {}
 
 // How much one check may unpack in total. A small file can hold thousands of parts that each stay under
 // the limit for a single part, so the sum counts too. Cleaning has no such limit: it runs after a check.
-const NONE = { bytes: Infinity, nodes: Infinity }, ONE_CHECK = { bytes: 3 * (1 << 30), nodes: 1e7 };
+const NONE = { bytes: Infinity, nodes: Infinity, work: Infinity }, ONE_CHECK = { bytes: 3 * (1 << 30), nodes: 1e7, work: 4e7 };
 let left = { ...NONE };
 export const limited = (fn) => { const old = left; left = { ...ONE_CHECK }; try { return fn(); } finally { left = old; } };
 export const spend = (kind, n) => { if ((left[kind] -= n) < 0) throw new TooBig('This file unpacks to too much'); };

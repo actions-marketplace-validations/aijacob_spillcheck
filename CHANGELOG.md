@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.3
+
+A damaged or hostile file can no longer freeze the check.
+
+- A 2 KB Word, Excel or PowerPoint file with tags that were opened and never closed kept the check busy without end. The same was true for some damaged PDFs and SVG drawings. All of them are now read in one pass.
+- Cleaning a document with tens of thousands of tracked changes, or a workbook with long chains of defined names, no longer slows down with every change.
+- Text nested more than 1,000 levels deep is refused with a clear message. Out of 6,600 real documents, the deepest had 64.
+
+Reports and clean copies of 8,500 public files are the same as before, apart from three that somebody corrupted on purpose.
+
 ## 1.0.2
 
 Safer with files from strangers.

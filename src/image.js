@@ -83,14 +83,15 @@ function report(x, ctx) {
   if (cam.length) ctx.add('camera', cam);
 }
 
+/** The first name listed under <dc:creator>. */
+export const xmpCreator = (xmp) => { const i = xmp.indexOf('<dc:creator>'); return unescapeXml((i < 0 ? null : /<rdf:li[^<>]*>([^<]+)</.exec(xmp.slice(i)))?.[1] ?? ''); };
 const fromXmp = (xmp, x) => {
   const at = (n) => new RegExp(`${n}\\s*=\\s*"([^"]*)"`).exec(xmp)?.[1] ?? tagText(xmp, n.split(':').pop());
   const c = (s) => { const m = /^(\d+),([\d.]+)(?:,([\d.]+))?([NSEW])$/.exec(s ?? ''); return m ? (+m[1] + m[2] / 60 + (m[3] ?? 0) / 3600) * (/[SW]/.test(m[4]) ? -1 : 1) : null; };
   const lat = c(at('exif:GPSLatitude')), lon = c(at('exif:GPSLongitude'));
   if (!x.gps && lat !== null && lon !== null) x.gps = { lat, lon };
   x.serial ||= at('aux:SerialNumber'); x.lensSerial ||= at('aux:LensSerialNumber'); x.owner ||= at('aux:OwnerName');
-  const by = /<dc:creator>[\s\S]*?<rdf:li[^>]*>([^<]+)</.exec(xmp);
-  if (by) x.artist ||= unescapeXml(by[1]);
+  x.artist ||= xmpCreator(xmp);
   x.motion ||= /(?:MotionPhoto|MicroVideo)\s*=\s*"1"|<(?:\w+:)?(?:MotionPhoto|MicroVideo)>1</.test(xmp);
 };
 
@@ -322,10 +323,15 @@ const SVG_PATH = /\s(?:inkscape:export-filename|sodipodi:docname|sodipodi:docbas
 function scanSvg(b, ctx) {
   const t = utf8(b), paths = [...t.matchAll(SVG_PATH)].map((m) => unescapeXml(m[1])).filter((p) => /[\\/]/.test(p));
   if (paths.length) ctx.add('file-paths', [...new Set(paths)].map((p) => ({ text: snippet(p) })));
-  const who = /<dc:(?:creator|rights)>[\s\S]*?<dc:title>([^<]+)</.exec(t);
+  const from = t.search(/<dc:(?:creator|rights)>/), who = from < 0 ? null : /<dc:title>([^<]+)</.exec(t.slice(from));
   if (who) ctx.add('author', [{ text: snippet(unescapeXml(who[1])), where: 'Author' }]);
 }
-const cleanSvg = (b) => toUtf8(utf8(b).replace(SVG_PATH, '').replace(/<metadata[\s\S]*?<\/metadata>/g, '').replace(/<!--[\s\S]*?-->/g, ''));
+const cleanSvg = (b) => toUtf8(cut(cut(utf8(b).replace(SVG_PATH, ''), '<metadata', '</metadata>'), '<!--', '-->'));
+const cut = (src, open, close) => {
+  let out = '', at = 0;
+  for (let i = src.indexOf(open); i >= 0; i = src.indexOf(open, at)) { const e = src.indexOf(close, i + open.length); if (e < 0) break; out += src.slice(at, i); at = e + close.length; }
+  return out + src.slice(at);
+};
 
 /* ---------- entry points ---------- */
 

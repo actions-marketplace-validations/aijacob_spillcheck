@@ -1,6 +1,6 @@
 // Word, Excel and PowerPoint: finding what is hidden.
 import { Package } from './package.js';
-import { attr, child, find, local, parseXml, tagText, textOf, unescapeXml, walk } from './xml.js';
+import { attr, child, elements, find, local, parseXml, tagText, textOf, unescapeXml, walk } from './xml.js';
 import { latin1, snippet } from './bytes.js';
 import { imageType, scanImage } from './image.js';
 import { sheetModel, colName } from './sheet.js';
@@ -31,7 +31,7 @@ function shared(pkg, ctx) {
   if (mins > 1) put('Time spent editing', mins > 119 ? `${Math.floor(mins / 60)} hours ${mins % 60} minutes` : `${mins} minutes`);
   const rev = parseInt(tagText(core, 'revision'), 10);
   if (rev > 1) put('Times saved', String(rev));
-  for (const m of pkg.text('docProps/custom.xml').matchAll(/<(?:\w+:)?property\s([^>]*)>([\s\S]*?)<\/(?:\w+:)?property>/g)) put(attr(m[1], 'name') ?? 'Custom property', unescapeXml(m[2].replace(/<[^>]+>/g, '')));
+  for (const e of elements(pkg.text('docProps/custom.xml'), 'property')) put(attr(e.attrs, 'name') ?? 'Custom property', unescapeXml(e.body.replace(/<[^<>]+>/g, '')));
   if (who.length) ctx.add('author', who);
   if (pkg.names(/^docProps\/thumbnail\./).length) ctx.add('thumbnail', [{ text: 'Saved with the file' }]);
   if (pkg.names(/vbaProject\.bin$/).length) ctx.add('macros', [{ text: 'Contains VBA macros' }]);
@@ -56,7 +56,7 @@ function embedded(pkg, ctx) {
     if (/\.(xlsx|xlsm|xlsb)$/i.test(name)) {
       try {
         const inner = new Package(b), wb = inner.text(inner.main() ?? 'xl/workbook.xml');
-        const sheets = [...wb.matchAll(/<(?:\w+:)?sheet\s([^>]*)>/g)].map((m) => attr(m[1], 'name'));
+        const sheets = [...wb.matchAll(/<(?:\w+:)?sheet\s([^<>]*)>/g)].map((m) => attr(m[1], 'name'));
         text = `Whole workbook with ${plural(sheets.length, 'sheet')}: ${sheets.slice(0, 5).join(', ')}`;
       } catch { /* not a readable workbook */ }
     }
@@ -69,7 +69,7 @@ const cropped = (pkg, re, label, ctx) => {
   const out = [];
   for (const p of Array.isArray(re) ? re : pkg.names(re)) {
     let n = 0;
-    for (const m of pkg.text(p).matchAll(/<a:srcRect\s([^>]*)\/?>/g)) if (['l', 't', 'r', 'b'].some((k) => parseInt(attr(m[1], k) ?? '0', 10) >= 2000)) n++;
+    for (const m of pkg.text(p).matchAll(/<a:srcRect\s([^<>]*)\/?>/g)) if (['l', 't', 'r', 'b'].some((k) => parseInt(attr(m[1], k) ?? '0', 10) >= 2000)) n++;
     if (n) out.push({ text: plural(n, 'cropped picture'), where: label(p) });
   }
   if (out.length) ctx.add('cropped-picture', out);
@@ -114,7 +114,7 @@ export function scanWord(pkg, ctx) {
     });
     if (formats && !changes.length) changes.push({ text: plural(formats, 'formatting change'), where: 'Formatting', who: '' });
   }
-  const pageColour = /<w:background\s[^>]*w:color="(?!FFFFFF|auto)/i.test(pkg.text(pkg.main() ?? 'word/document.xml'));
+  const pageColour = /<w:background\s[^<>]*w:color="(?!FFFFFF|auto)/i.test(pkg.text(pkg.main() ?? 'word/document.xml'));
   if (changes.length) ctx.add('tracked-changes', changes.map((c) => ({ text: snippet(c.text), where: c.where, who: c.who, struck: c.kind === 'Deleted' })));
   if (hidden.length) ctx.add('hidden-text', hidden.map((h) => ({ text: snippet(h.text), where: h.where })));
   if (white.length && !pageColour) ctx.add('invisible-text', white.map((h) => ({ text: snippet(h.text), where: h.where || 'White text' })));
@@ -131,16 +131,16 @@ export function scanWord(pkg, ctx) {
 
 export const slideList = (pkg) => {
   const main = pkg.main() ?? 'ppt/presentation.xml', rels = new Map(pkg.rels(main).map((r) => [r.id, r.path]));
-  return [...pkg.text(main).matchAll(/<p:sldId\s([^>]*)\/?>/g)].map((m) => ({ id: attr(m[1], 'id'), rid: attr(m[1], 'r:id'), path: rels.get(attr(m[1], 'r:id')) })).filter((s) => s.path && pkg.has(s.path));
+  return [...pkg.text(main).matchAll(/<p:sldId\s([^<>]*)\/?>/g)].map((m) => ({ id: attr(m[1], 'id'), rid: attr(m[1], 'r:id'), path: rels.get(attr(m[1], 'r:id')) })).filter((s) => s.path && pkg.has(s.path));
 };
 const paras = (n) => find(n, 'a:p').map(textOf).filter((t) => t.trim()).join(' ');
 
 export function scanSlides(pkg, ctx) {
-  const main = pkg.main() ?? 'ppt/presentation.xml', size = /<p:sldSz\s([^>]*)>/.exec(pkg.text(main));
+  const main = pkg.main() ?? 'ppt/presentation.xml', size = /<p:sldSz\s([^<>]*)>/.exec(pkg.text(main));
   const W = +(attr(size?.[1] ?? '', 'cx') ?? 12192000), H = +(attr(size?.[1] ?? '', 'cy') ?? 6858000);
   const hidden = [], notes = [], gone = [], off = [], comments = [];
   const authors = new Map();
-  for (const p of pkg.names(/^ppt\/(commentAuthors|authors)\.xml$/)) for (const m of pkg.text(p).matchAll(/<(?:\w+:)?(?:cmAuthor|author)\s([^>]*)>/g)) authors.set(attr(m[1], 'id'), attr(m[1], 'name'));
+  for (const p of pkg.names(/^ppt\/(commentAuthors|authors)\.xml$/)) for (const m of pkg.text(p).matchAll(/<(?:\w+:)?(?:cmAuthor|author)\s([^<>]*)>/g)) authors.set(attr(m[1], 'id'), attr(m[1], 'name'));
   slideList(pkg).forEach((s, i) => {
     const where = `Slide ${i + 1}`, tree = parseXml(pkg.text(s.path)), root = tree.children.find((c) => c.name === 'p:sld');
     if (!root) return;
@@ -212,11 +212,11 @@ export function scanSheets(pkg, ctx) {
 
   const shown = new Set(m.sheets.filter((s) => s.state === 'visible').map((s) => s.name)), pivots = [];
   for (const p of pkg.names(/pivotCache\/pivotCacheDefinition\d*\.xml$/)) {
-    const x = pkg.text(p), rec = pkg.rels(p).find((r) => r.type === 'pivotCacheRecords'), src = attr(/<(?:\w+:)?worksheetSource\s([^>]*)>/.exec(x)?.[1] ?? '', 'sheet');
+    const x = pkg.text(p), rec = pkg.rels(p).find((r) => r.type === 'pivotCacheRecords'), src = attr(/<(?:\w+:)?worksheetSource\s([^<>]*)>/.exec(x)?.[1] ?? '', 'sheet');
     if (!rec || !pkg.has(rec.path)) continue;
     const count = (pkg.text(rec.path).match(/<(?:\w+:)?r[\s>]/g) ?? []).length;
     if (!count || (src && shown.has(src))) continue; // the same rows are already in plain view
-    const fields = [...x.matchAll(/<(?:\w+:)?cacheField\s([^>]*)>/g)].map((f) => attr(f[1], 'name'));
+    const fields = [...x.matchAll(/<(?:\w+:)?cacheField\s([^<>]*)>/g)].map((f) => attr(f[1], 'name'));
     pivots.push({ text: `${plural(count, 'row')} with ${fields.slice(0, 8).join(', ')}${fields.length > 8 ? '\u2026' : ''}`, where: src ? `Copied from ${src}` : 'Copied from a source that is not in this file' });
   }
   if (pivots.length) ctx.add('pivot-data', pivots);
@@ -229,14 +229,14 @@ export function scanSheets(pkg, ctx) {
   }
   if (links.length) ctx.add('linked-workbook', links);
 
-  const cons = [...pkg.text('xl/connections.xml').matchAll(/<(?:\w+:)?connection\s([^>]*)>([\s\S]*?)(?=<(?:\w+:)?connection\s|$)/g)].map((c) => ({ text: snippet(attr(/<(?:\w+:)?dbPr\s([^>]*)>/.exec(c[2])?.[1] ?? '', 'connection') ?? attr(/<(?:\w+:)?webPr\s([^>]*)>/.exec(c[2])?.[1] ?? '', 'url') ?? ''), where: attr(c[1], 'name') ?? '' })).filter((c) => c.text && !/Location=Query1|Mashup/i.test(c.text) && !/^ThisWorkbookDataModel$/.test(c.where));
+  const cons = [...pkg.text('xl/connections.xml').matchAll(/<(?:\w+:)?connection\s([^<>]*)>([\s\S]*?)(?=<(?:\w+:)?connection\s|$)/g)].map((c) => ({ text: snippet(attr(/<(?:\w+:)?dbPr\s([^<>]*)>/.exec(c[2])?.[1] ?? '', 'connection') ?? attr(/<(?:\w+:)?webPr\s([^<>]*)>/.exec(c[2])?.[1] ?? '', 'url') ?? ''), where: attr(c[1], 'name') ?? '' })).filter((c) => c.text && !/Location=Query1|Mashup/i.test(c.text) && !/^ThisWorkbookDataModel$/.test(c.where));
   if (cons.length) ctx.add('connections', cons);
 
   const left = m.unusedStrings().filter(has);
   if (left.length) ctx.add('leftover-strings', left.slice(0, 40).map((t) => ({ text: snippet(t) })), left.length);
 
   const notes = [], people = new Map();
-  for (const p of pkg.names(/persons\/person\d*\.xml$/)) for (const x of pkg.text(p).matchAll(/<(?:\w+:)?person\s([^>]*)>/g)) people.set(attr(x[1], 'id'), attr(x[1], 'displayName'));
+  for (const p of pkg.names(/persons\/person\d*\.xml$/)) for (const x of pkg.text(p).matchAll(/<(?:\w+:)?person\s([^<>]*)>/g)) people.set(attr(x[1], 'id'), attr(x[1], 'displayName'));
   for (const s of m.sheets) {
     if (!s.path) continue;
     const rels = pkg.rels(s.path), th = rels.find((r) => r.type === 'threadedComment'), old = rels.find((r) => r.type === 'comments');
