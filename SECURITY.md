@@ -6,4 +6,4 @@
 
 The web page sends nothing anywhere. Its security policy sets `connect-src 'none'`, so the browser blocks any attempt. The one link that shares data is "Open on a map" next to a location, and it says so before you click.
 
-Files that unpack to more than 3 GB, or into millions of parts, are refused. Control characters are removed from everything the command line prints, and shortcuts inside a folder are not followed.
+Files that unpack to more than 3 GB, into millions of parts, or into text nested more than 1,000 levels deep are refused. Control characters are removed from everything the command line prints, and shortcuts inside a folder are not followed.

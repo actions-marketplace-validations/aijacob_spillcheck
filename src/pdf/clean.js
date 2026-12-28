@@ -106,11 +106,13 @@ export async function cleanPdf(input, { keep }) {
       by.get(k).push(g);
     }
     for (const list of by.values()) {
+      const before = [], after = [], gone = (x) => !x || (x.why && FIX[x.why] && !keep.has(FIX[x.why]));
+      for (let i = 0, x; i < list.length; i++) { before.push(x); if (!list[i].blank) x = list[i]; }
+      for (let i = list.length - 1, x; i >= 0; i--) { after[i] = x; if (!list[i].blank) x = list[i]; }
       list.forEach((g, i) => {
         let dead = g.why && FIX[g.why] && !keep.has(FIX[g.why]);
         if (g.blank) { // spaces between two hidden letters go with them
-          const a = list.slice(0, i).reverse().find((x) => !x.blank), z = list.slice(i + 1).find((x) => !x.blank);
-          const gone = (x) => !x || (x.why && FIX[x.why] && !keep.has(FIX[x.why]));
+          const a = before[i], z = after[i];
           dead = (a || z) && gone(a) && gone(z);
         }
         g.dead = !!dead;
@@ -124,7 +126,7 @@ export async function cleanPdf(input, { keep }) {
       } else {
         if (!forms.has(key)) forms.set(key, { bytes: p.streams.get(key), all: new Map() });
         const f = forms.get(key);
-        if (!f.all.has(at)) f.all.set(at, list.filter((g, i) => list.findIndex((x) => x.gi === g.gi) === i));
+        if (!f.all.has(at)) { const once = new Set(); f.all.set(at, list.filter((g) => !once.has(g.gi) && once.add(g.gi))); }
         for (const g of list) { const u = `${key}|${at}|${g.gi}`; uses.set(u, (uses.get(u) ?? true) && g.dead); }
       }
     }

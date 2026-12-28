@@ -4,7 +4,7 @@ import { judge, runs, boxedScans } from './hidden.js';
 import { underBox } from './peek.js';
 import { indexOf, latin1, snippet, utf8 } from '../bytes.js';
 import { tagText, unescapeXml } from '../xml.js';
-import { scanImage } from '../image.js';
+import { scanImage, xmpCreator } from '../image.js';
 import { TooBig } from '../inflate.js';
 
 const NOTES = new Set(['Text', 'FreeText', 'Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Caret', 'Ink', 'Stamp', 'Line', 'Polygon', 'PolyLine', 'Square', 'Circle', 'Popup', 'Sound', 'FileAttachment', 'Redact']);
@@ -166,7 +166,7 @@ export function scanPdf(bytes, ctx) {
   let signed = false, scripts = 0;
   for (const p of pages) {
     for (const { d } of annots(doc, p.page)) {
-      const type = doc.resolve(d.get('Subtype'))?.name, text = pdfText(doc.resolve(d.get('Contents'))) || unescapeXml(pdfText(doc.resolve(d.get('RC'))).replace(/<[^>]+>/g, ' ')), who = pdfText(doc.resolve(d.get('T')));
+      const type = doc.resolve(d.get('Subtype'))?.name, text = pdfText(doc.resolve(d.get('Contents'))) || unescapeXml(pdfText(doc.resolve(d.get('RC'))).replace(/<[^<>]+>/g, ' ')), who = pdfText(doc.resolve(d.get('T')));
       if (type === 'FileAttachment') files.push(d.get('FS'));
       else if (type === 'Widget') { if (doc.resolve(d.get('FT'))?.name === 'Sig' && doc.resolve(d.get('V'))) signed = true; }
       else if (NOTES.has(type) && type !== 'Popup' && type !== 'Redact' && type !== 'FreeText' && readable(text)) notes.push({ text: snippet(text), where: `Page ${p.index + 1}`, who });
@@ -186,8 +186,7 @@ export function scanPdf(bytes, ctx) {
   const field = (label, v) => { const t = snippet(v ?? ''); if (t && !/^\(?(unspecified|anonymous|untitled|unknown|none|null)\)?$/i.test(t) && !who.some((x) => x.text === t)) who.push({ text: t, where: label }); };
   const get = (k) => pdfText(doc.resolve(info?.get(k)));
   field('Author', get('Author'));
-  const creator = /<dc:creator>[\s\S]*?<rdf:li[^>]*>([^<]+)</.exec(xmp);
-  field('Author', creator ? unescapeXml(creator[1]) : '');
+  field('Author', xmpCreator(xmp));
   for (const [k, label] of [['Title', 'Title'], ['Subject', 'Subject'], ['Keywords', 'Keywords'], ['Company', 'Company'], ['Creator', 'Made with'], ['Producer', 'Exported with']]) field(label, get(k));
   if (!info) { field('Made with', tagText(xmp, 'CreatorTool')); field('Exported with', tagText(xmp, 'Producer')); }
   field('Created', pdfDate(get('CreationDate')));
